@@ -118,6 +118,9 @@ header{background:#FBCBDD;color:var(--ink)}header small{color:var(--ink)}.ib{bac
 #det .xb{background:#fff;border:1.5px solid var(--line)}
 #det .shead{align-items:flex-start;gap:10px}#det .shead h2{overflow-wrap:anywhere}
 .sb.del{border-color:#F3C4BE;background:#FFF5F3}
+.gh{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:10px 2px 0}
+.gh div{flex:1;min-width:0}.gh b{display:block;font-size:16px;overflow-wrap:anywhere}.gh span{font-size:12.5px;color:var(--mute)}
+.gh button{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:999px;height:34px;padding:0 12px;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -178,7 +181,7 @@ const dbReplace = (list) => tx('readwrite', (s) => { s.clear(); list.forEach((x)
 
 
 const TYPES={dokter:['Dokter','🩺','#D9ECFA'],skincare:['Skincare','🧴','#FFDCE8'],bodycare:['Bodycare','🛁','#E8DDF8'],vitamin:['Vitamin','💊','#FFEBC2'],makeup:['Makeup','💄','#FFD5D0'],lain:['Lainnya','✨','#D7F1E6']};
-const DOC=[['date','Tanggal kunjungan','date'],['title','Nama dokter'],['place','Klinik / RS'],['explain','Penjelasan dokter','area'],['meds','Obat (satu per baris)','area'],['treat','Catatan treatment','area'],['next','Jadwal kontrol berikutnya','date'],['note','Catatan lain','area']];
+const DOC=[['kasus','Sakit apa / nama kasus'],['date','Tanggal kunjungan','date'],['title','Nama dokter'],['place','Klinik / RS'],['explain','Penjelasan dokter','area'],['meds','Obat (satu per baris)','area'],['treat','Catatan treatment','area'],['next','Jadwal kontrol berikutnya','date'],['note','Catatan lain','area']];
 const PROD=[['title','Nama produk'],['ingr','Kandungan','area'],['benefit','Manfaat dan fungsi','area'],['usage','Cara penggunaan','area']];
 const fieldsOf=(t)=>t==='dokter'?DOC:PROD;
 const day=(d)=>d?new Date(d+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
@@ -203,11 +206,17 @@ function render(){
   $('chips').innerHTML=[['','Semua'],...Object.entries(TYPES).map(([k,v])=>[k,v[1]+' '+v[0]])].map(([k,n])=>`<button class="chip ${k===cat?'on':''}" data-k="${k}">${n}</button>`).join('');
   const q=$('q').value.trim().toLowerCase();
   const list=R.filter((r)=>(!cat||r.type===cat)&&(!q||q.split(/\s+/).every((w)=>hay(r).includes(w)))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.updated-a.updated);
-  $('grid').innerHTML=list.map((r)=>{const t=TYPES[r.type]||TYPES.lain;return `<button class="card" data-id="${esc(r.id)}"><i style="background:${t[2]}">${t[1]}</i><div><b>${esc(r.title)}${(r.files||[]).length?' 📎'+r.files.length:''}</b><span>${esc(r.type==='dokter'?[day(r.date),r.place].filter(Boolean).join(', '):r.benefit||t[0])}</span></div></button>`;}).join('')||`<p class="empty">${R.length?'Tidak ada catatan yang cocok.':'Belum ada catatan. Ketuk “Catatan baru” untuk mulai.'}</p>`;
+const card=(r)=>{const t=TYPES[r.type]||TYPES.lain;return `<button class="card" data-id="${esc(r.id)}"><i style="background:${t[2]}">${t[1]}</i><div><b>${esc(r.title)}${(r.files||[]).length?' 📎'+r.files.length:''}</b><span>${esc(r.type==='dokter'?[r.kasus,day(r.date),r.place].filter(Boolean).join(', '):r.benefit||t[0])}</span></div></button>`;};
+  let out;
+  if(cat==='dokter'){
+    const g=new Map();list.forEach((r)=>{const k=(r.kasus||'').trim().toLowerCase();if(!g.has(k))g.set(k,{n:(r.kasus||'').trim(),rs:[]});g.get(k).rs.push(r);});
+    out=[...g.values()].sort((a,b)=>(!a.n)-(!b.n)).map((c)=>`<div class="gh"><div><b>${esc(c.n||'Tanpa kasus')}</b><span>${c.rs.length} kunjungan${c.rs[0].date?' · terakhir '+esc(new Date(c.rs[0].date+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})):''}</span></div>${c.n?`<button data-add="${esc(c.n)}">＋ Kontrol</button>`:''}</div>`+c.rs.map(card).join('')).join('');
+  }else out=list.map(card).join('');
+  $('grid').innerHTML=out||`<p class="empty">${R.length?'Tidak ada catatan yang cocok.':'Belum ada catatan. Ketuk “Catatan baru” untuk mulai.'}</p>`;
 }
 $('chips').onclick=(e)=>{const b=e.target.closest('[data-k]');if(b){cat=b.dataset.k;render();}};
 $('q').oninput=render;
-$('grid').onclick=(e)=>{const b=e.target.closest('[data-id]');if(b)detail(b.dataset.id);};
+$('grid').onclick=(e)=>{const a=e.target.closest('[data-add]');if(a){form(null,{type:'dokter',kasus:a.dataset.add});return;}const b=e.target.closest('[data-id]');if(b)detail(b.dataset.id);};
 function detail(id){
   const r=R.find((x)=>x.id===id),t=TYPES[r.type]||TYPES.lain,fl=r.files||[];
   const fh=fl.length?'<h3>Foto &amp; PDF</h3>'+fl.map((f,i)=>isPdf(f)?`<button class="tile pd" data-f="${i}"><span>📄 ${esc(f.n)}</span></button>`:`<button class="ph" data-f="${i}" aria-label="Buka foto"><img src="${f.d}" alt="${esc(f.n)}"></button>`).join(''):'';
@@ -222,10 +231,10 @@ function detail(id){
   };
   show('ovDet');
 }
-function draw(v){$('fields').innerHTML=fieldsOf($('fType').value).map(([k,n,ty])=>`<label for="f_${k}">${n}</label>`+(ty==='area'?`<textarea id="f_${k}">${esc(v[k])}</textarea>`:`<input id="f_${k}" type="${ty||'text'}" value="${esc(v[k])}">`)).join('');}
+function draw(v){$('fields').innerHTML=fieldsOf($('fType').value).map(([k,n,ty])=>`<label for="f_${k}">${n}</label>`+(ty==='area'?`<textarea id="f_${k}">${esc(v[k])}</textarea>`:`<input id="f_${k}" type="${ty||'text'}" value="${esc(v[k])}"${k==='kasus'?' list="dlKasus" placeholder="mis. Maag, Jerawat, Gigi"':''}>`)).join('')+`<datalist id="dlKasus">${[...new Set(R.filter((x)=>x.type==='dokter'&&x.kasus).map((x)=>x.kasus))].map((c)=>`<option value="${esc(c)}">`).join('')}</datalist>`;}
 const values=()=>Object.fromEntries([...$('fields').querySelectorAll('[id^=f_]')].map((e)=>[e.id.slice(2),e.value.trim()]));
 let draft={};
-function form(r){editing=r||null;draft={...r};draft.files=[...(draft.files||[])];$('fTitle').textContent=r?'Ubah catatan':'Catatan baru';$('fType').value=r?r.type:cat||'skincare';draw(draft);drawFiles();show('ovForm');}
+function form(r,pre){editing=r||null;draft={...(r||pre)};draft.files=[...(draft.files||[])];$('fTitle').textContent=r?'Ubah catatan':'Catatan baru';$('fType').value=r?r.type:(pre&&pre.type)||cat||'skincare';draw(draft);drawFiles();show('ovForm');}
 $('fType').innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
 $('fType').onchange=()=>{Object.assign(draft,values());draw(draft);};
 function drawFiles(){$('fList').innerHTML=(draft.files||[]).map((f,i)=>`<div class="fi">${isPdf(f)?'📄<br>'+esc(f.n):`<img src="${f.d}" alt="">`}<button type="button" class="xb" data-x="${i}" aria-label="Hapus lampiran">${ICX}</button></div>`).join('');}
@@ -385,7 +394,7 @@ const safeName=(s)=>String(s||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,'
 function dlAll(pdf){
   const used={},out=[];
   R.slice().sort((a,b)=>(a.type||'').localeCompare(b.type||'')||(a.title||'').localeCompare(b.title||'')).forEach((r)=>{
-    const fs=(r.files||[]).filter((f)=>isPdf(f)===pdf),lab=(TYPES[r.type]||TYPES.lain)[0];
+    const fs=(r.files||[]).filter((f)=>isPdf(f)===pdf),lab=(TYPES[r.type]||TYPES.lain)[0]+(r.kasus?' - '+safeName(r.kasus):'');
     fs.forEach((f,i)=>{
       let base=`${lab} - ${safeName(r.title)}`+(fs.length>1?` ${i+1}`:''),nm=base,k=2;
       while(used[nm.toLowerCase()])nm=`${base} (${k++})`;used[nm.toLowerCase()]=1;
