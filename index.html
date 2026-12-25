@@ -180,12 +180,14 @@ const dbDel = (id) => tx('readwrite', (s) => s.delete(id));
 const dbReplace = (list) => tx('readwrite', (s) => { s.clear(); list.forEach((x) => s.put(x)); });
 
 
-const TYPES={dokter:['Dokter','🩺','#D9ECFA'],skincare:['Skincare','🧴','#FFDCE8'],bodycare:['Bodycare','🛁','#E8DDF8'],vitamin:['Vitamin','💊','#FFEBC2'],makeup:['Makeup','💄','#FFD5D0'],lain:['Lainnya','✨','#D7F1E6']};
-const DOC=[['kasus','Sakit apa / nama kasus'],['date','Tanggal kunjungan','date'],['title','Nama dokter'],['place','Klinik / RS'],['explain','Penjelasan dokter','area'],['meds','Obat (satu per baris)','area'],['treat','Catatan treatment','area'],['next','Jadwal kontrol berikutnya','date'],['note','Catatan lain','area']];
+const TYPES={dokter:['Dokter','🩺','#D9ECFA'],alergi:['Alergi obat','⚠️','#FFD3CF'],skincare:['Skincare','🧴','#FFDCE8'],bodycare:['Bodycare','🛁','#E8DDF8'],vitamin:['Vitamin','💊','#FFEBC2'],makeup:['Makeup','💄','#FFD5D0'],lain:['Lainnya','✨','#D7F1E6']};
+const DOC=[['kasus','Sakit apa / nama kasus'],['date','Tanggal kunjungan','date'],['title','Nama dokter'],['place','Klinik / RS'],['complaint','Keluhan pasien','area'],['explain','Penjelasan dokter','area'],['meds','Obat (satu per baris)','area'],['treat','Catatan treatment','area'],['cost','Biaya (Rp)','number'],['next','Jadwal kontrol berikutnya','date'],['note','Catatan lain','area']];
 const PROD=[['title','Nama produk'],['ingr','Kandungan','area'],['benefit','Manfaat dan fungsi','area'],['usage','Cara penggunaan','area']];
-const fieldsOf=(t)=>t==='dokter'?DOC:PROD;
+const ALG=[['title','Nama obat / zat'],['level','Tingkat keparahan','sel',['Ringan','Sedang','Berat']],['reaction','Reaksi yang muncul','area'],['date','Tanggal kejadian','date'],['who','Dokter / faskes yang menangani'],['note','Catatan lain','area']];
+const fieldsOf=(t)=>t==='dokter'?DOC:t==='alergi'?ALG:PROD;
 const day=(d)=>d?new Date(d+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
 let R=[],cat='',editing=null;
+const rp=(v)=>'Rp '+Number(v||0).toLocaleString('id-ID');
 const hay=(r)=>{const t=TYPES[r.type]||TYPES.lain;return [t[0],...fieldsOf(r.type).flatMap(([k,,ty])=>[r[k]||'',ty==='date'?day(r[k]):'']),...(r.files||[]).map((f)=>f.n)].join(' ').toLowerCase();};
 const ICX='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
 const ICT='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7v-3h6v3"/></svg>';
@@ -206,11 +208,11 @@ function render(){
   $('chips').innerHTML=[['','Semua'],...Object.entries(TYPES).map(([k,v])=>[k,v[1]+' '+v[0]])].map(([k,n])=>`<button class="chip ${k===cat?'on':''}" data-k="${k}">${n}</button>`).join('');
   const q=$('q').value.trim().toLowerCase();
   const list=R.filter((r)=>(!cat||r.type===cat)&&(!q||q.split(/\s+/).every((w)=>hay(r).includes(w)))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.updated-a.updated);
-const card=(r)=>{const t=TYPES[r.type]||TYPES.lain;return `<button class="card" data-id="${esc(r.id)}"><i style="background:${t[2]}">${t[1]}</i><div><b>${esc(r.title)}${(r.files||[]).length?' 📎'+r.files.length:''}</b><span>${esc(r.type==='dokter'?[r.kasus,day(r.date),r.place].filter(Boolean).join(', '):r.benefit||t[0])}</span></div></button>`;};
+const card=(r)=>{const t=TYPES[r.type]||TYPES.lain;return `<button class="card" data-id="${esc(r.id)}"><i style="background:${t[2]}">${t[1]}</i><div><b>${esc(r.title)}${(r.files||[]).length?' 📎'+r.files.length:''}</b><span>${esc(r.type==='dokter'?[r.kasus,day(r.date),r.place].filter(Boolean).join(', '):r.type==='alergi'?[r.level,r.reaction].filter(Boolean).join(': '):r.benefit||t[0])}</span></div></button>`;};
   let out;
   if(cat==='dokter'){
     const g=new Map();list.forEach((r)=>{const k=(r.kasus||'').trim().toLowerCase();if(!g.has(k))g.set(k,{n:(r.kasus||'').trim(),rs:[]});g.get(k).rs.push(r);});
-    out=[...g.values()].sort((a,b)=>(!a.n)-(!b.n)).map((c)=>`<div class="gh"><div><b>${esc(c.n||'Tanpa kasus')}</b><span>${c.rs.length} kunjungan${c.rs[0].date?' · terakhir '+esc(new Date(c.rs[0].date+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})):''}</span></div>${c.n?`<button data-add="${esc(c.n)}">＋ Kontrol</button>`:''}</div>`+c.rs.map(card).join('')).join('');
+    out=[...g.values()].sort((a,b)=>(!a.n)-(!b.n)).map((c)=>`<div class="gh"><div><b>${esc(c.n||'Tanpa kasus')}</b><span>${c.rs.length} kunjungan${c.rs.some((x)=>Number(x.cost))?' · total '+esc(rp(c.rs.reduce((s,x)=>s+(Number(x.cost)||0),0))):''}${c.rs[0].date?' · terakhir '+esc(new Date(c.rs[0].date+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})):''}</span></div>${c.n?`<button data-add="${esc(c.n)}">＋ Kontrol</button>`:''}</div>`+c.rs.map(card).join('')).join('');
   }else out=list.map(card).join('');
   $('grid').innerHTML=out||`<p class="empty">${R.length?'Tidak ada catatan yang cocok.':'Belum ada catatan. Ketuk “Catatan baru” untuk mulai.'}</p>`;
 }
@@ -220,7 +222,7 @@ $('grid').onclick=(e)=>{const a=e.target.closest('[data-add]');if(a){form(null,{
 function detail(id){
   const r=R.find((x)=>x.id===id),t=TYPES[r.type]||TYPES.lain,fl=r.files||[];
   const fh=fl.length?'<h3>Foto &amp; PDF</h3>'+fl.map((f,i)=>isPdf(f)?`<button class="tile pd" data-f="${i}"><span>📄 ${esc(f.n)}</span></button>`:`<button class="ph" data-f="${i}" aria-label="Buka foto"><img src="${f.d}" alt="${esc(f.n)}"></button>`).join(''):'';
-  $('det').innerHTML=`<div class="shead"><h2>${t[1]} ${esc(r.title)}</h2><button class="xb" id="dClose" aria-label="Tutup">${ICX}</button></div>`+fieldsOf(r.type).filter(([k])=>k!=='title'&&r[k]).map(([k,n,ty])=>`<h3>${n.replace(' (satu per baris)','')}</h3><p>${esc(ty==='date'?day(r[k]):r[k])}</p>`).join('')+fh+`<div class="dbar"><button class="sb del" id="dDel" aria-label="Hapus catatan">${ICT}</button><div class="sp"></div><button class="sb p" id="dEdit">${ICE}Ubah</button></div>`;
+  $('det').innerHTML=`<div class="shead"><h2>${t[1]} ${esc(r.title)}</h2><button class="xb" id="dClose" aria-label="Tutup">${ICX}</button></div>`+fieldsOf(r.type).filter(([k])=>k!=='title'&&r[k]).map(([k,n,ty])=>`<h3>${n.replace(' (satu per baris)','')}</h3><p>${esc(ty==='date'?day(r[k]):ty==='number'?rp(r[k]):r[k])}</p>`).join('')+fh+`<div class="dbar"><button class="sb del" id="dDel" aria-label="Hapus catatan">${ICT}</button><div class="sp"></div><button class="sb p" id="dEdit">${ICE}Ubah</button></div>`;
   $('dClose').onclick=()=>hide('ovDet');
   $('dEdit').onclick=()=>{hide('ovDet');form(r);};
   $('det').querySelectorAll('[data-f]').forEach((b)=>b.onclick=()=>openFile(fl[b.dataset.f]));
@@ -231,7 +233,7 @@ function detail(id){
   };
   show('ovDet');
 }
-function draw(v){$('fields').innerHTML=fieldsOf($('fType').value).map(([k,n,ty])=>`<label for="f_${k}">${n}</label>`+(ty==='area'?`<textarea id="f_${k}">${esc(v[k])}</textarea>`:`<input id="f_${k}" type="${ty||'text'}" value="${esc(v[k])}"${k==='kasus'?' list="dlKasus" placeholder="mis. Maag, Jerawat, Gigi"':''}>`)).join('')+`<datalist id="dlKasus">${[...new Set(R.filter((x)=>x.type==='dokter'&&x.kasus).map((x)=>x.kasus))].map((c)=>`<option value="${esc(c)}">`).join('')}</datalist>`;}
+function draw(v){$('fields').innerHTML=fieldsOf($('fType').value).map(([k,n,ty,op])=>`<label for="f_${k}">${n}</label>`+(ty==='sel'?`<select id="f_${k}"><option value="">Pilih…</option>${op.map((o)=>`<option${v[k]===o?' selected':''}>${o}</option>`).join('')}</select>`:ty==='area'?`<textarea id="f_${k}">${esc(v[k])}</textarea>`:`<input id="f_${k}" type="${ty||'text'}" value="${esc(v[k])}"${k==='kasus'?' list="dlKasus" placeholder="mis. Maag, Jerawat, Gigi"':''}>`)).join('')+`<datalist id="dlKasus">${[...new Set(R.filter((x)=>x.type==='dokter'&&x.kasus).map((x)=>x.kasus))].map((c)=>`<option value="${esc(c)}">`).join('')}</datalist>`;}
 const values=()=>Object.fromEntries([...$('fields').querySelectorAll('[id^=f_]')].map((e)=>[e.id.slice(2),e.value.trim()]));
 let draft={};
 function form(r,pre){editing=r||null;draft={...(r||pre)};draft.files=[...(draft.files||[])];$('fTitle').textContent=r?'Ubah catatan':'Catatan baru';$('fType').value=r?r.type:(pre&&pre.type)||cat||'skincare';draw(draft);drawFiles();show('ovForm');}
